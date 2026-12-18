@@ -1,16 +1,11 @@
-import { QdrantClient } from "@qdrant/js-client-rest";
-import "dotenv/config";
-
-const client = new QdrantClient({
-  url: process.env.QDRANT_ENDPOINT,
-  apiKey: process.env.QDRANT_API_KEY,
-});
+import { VECTOR_DB_COLLECTION_NAME } from "../config.js";
+import { qdrantClient } from "../qdrantClient.js";
 
 export const retrieveChunks = async (queryEmbedding) => {
-  const results = await client.query("qdrant-spec", {
+  const results = await qdrantClient.query(VECTOR_DB_COLLECTION_NAME, {
     query: queryEmbedding,
     with_payload: true,
-    limit: 2,
+    limit: 3,
   });
-  return results;
+  return results.points;
 };

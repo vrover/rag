@@ -1,6 +1,13 @@
-# RAG Basics
+# India Travel Guide · Hybrid RAG
 
-A Node.js demo of retrieval-augmented generation (RAG) over Markdown notes about Qdrant. Gemini generates the embeddings and the final answer. Qdrant stores the document chunks and retrieves the ones most relevant to the question.
+A Node.js retrieval-augmented generation (RAG) demo that answers questions about Agra, Delhi, Jaipur, Udaipur, and Varanasi. It combines Qdrant vector search and local BM25 keyword search, then uses Gemini to answer from the retrieved passages.
+
+## How it works
+
+1. **Indexing** splits the five [travel guides](src/docs/india-travel) into 45 Markdown sections. It embeds each section with `gemini-embedding-2` and stores the 1,536-dimensional vector, passage text, source path, and section number in the `india-travel-guide` Qdrant collection.
+2. **Retrieval** runs two searches in parallel. Qdrant ranks passages by cosine similarity to the embedded question. Local BM25 ranks passages from the Markdown files by matching query terms. Each branch returns up to three candidates.
+3. **Fusion** uses reciprocal rank fusion (RRF) to combine the two lists. It identifies shared passages by file path and section number, sums their rank contributions, and keeps the top three passages.
+4. **Generation** sends those passages to `gemini-3.5-flash-lite`. The prompt asks it to answer from the passages and cite the source file and section number.
 
 ## Setup
 
@@ -14,18 +21,34 @@ QDRANT_ENDPOINT=https://your-qdrant-instance
 QDRANT_API_KEY=your_qdrant_api_key
 ```
 
-## Index the sample document
+## Index the travel guides
 
-```powershell
-node  src/index.js
+From the project root, run the indexer against a fresh collection before asking questions.
+
+```sh
+node src/index.js
 ```
 
-The script splits [collections.md](src/docs/collections.md) at Markdown section headings and stores 1,536-dimensional `gemini-embedding-2` vectors and their source text in the `qdrant-spec` collection. Run this step once for the demo. Each successful indexing run assigns new point IDs, so reruns can store duplicate chunks.
+The indexer creates the collection and assigns new UUIDs to the chunks. Use a fresh collection name in [src/config.js](src/config.js) for a clean rebuild.
 
 ## Ask a question
 
-```powershell
+Edit the `query` constant in [src/query.js](src/query.js), then run this command from the project root.
+
+```sh
 node src/query.js
 ```
 
-The sample asks “What is a collection?” It embeds the question, retrieves the two closest chunks from Qdrant, and sends them to `gemini-3.5-flash-lite` to generate an answer. Edit `query` in [src/query.js](src/query.js) to try another question about the sample document.
+## Sample queries
+
+| What to test        | Query                                                                      | Expected evidence                                                                                             |
+| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Semantic match      | Where in Jaipur could royal women watch street life from behind a screen?  | **Hawa Mahal**, whose latticed windows screened people from view.                                             |
+| Semantic match      | Where can I see Agra's famous marble monument from the opposite riverbank? | **Mehtab Bagh**, across the Yamuna from the Taj Mahal.                                                        |
+| Exact term          | Buland Darwaza                                                             | **Fatehpur Sikri**, which contains the gateway.                                                               |
+| Code and intent     | My ticket says AGC. Is that the station beside Agra Fort?                  | **Agra — Arriving by train**, which distinguishes Agra Cantonment (AGC) from Agra Fort station.               |
+| Shared name         | What were the instruments at Jantar Mantar near Connaught Place used for?  | **Delhi — Jantar Mantar**, where masonry instruments were used for astronomical observations.                 |
+| Multiple passages   | Where do the morning and evening river ceremonies in Varanasi take place?  | **Assi Ghat** for the morning programme and **Dashashwamedh Ghat** for the evening Ganga Aarti.               |
+| Missing information | How much does a Lake Pichola boat ride cost today?                         | The **Lake Pichola** passage describes boat rides. The answer should say that the guides lack current prices. |
+
+To compare retrieval, inspect the passage headings in `vectorChunks`, `bm25Chunks`, and `relevantChunks` in [src/query.js](src/query.js). Check which branch finds the expected passage and where it ranks after fusion.
